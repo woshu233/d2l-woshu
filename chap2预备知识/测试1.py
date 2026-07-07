@@ -1,0 +1,2 @@
+import matplotlib_inline
+print(matplotlib_inline.__version__)
