@@ -21,8 +21,8 @@ class Inception(nn.Module):
 
     def forward(self, x):
         p1 = F.relu(self.p1_1(x))
-        p2 = F.relu(self.p2_2(self.p2_1(x)))
-        p3 = F.relu(self.p3_2(self.p3_1(x)))
+        p2 = F.relu(self.p2_2(F.relu(self.p2_1(x))))
+        p3 = F.relu(self.p3_2(F.relu(self.p3_1(x))))
         p4 = F.relu(self.p4_2(self.p4_1(x)))
         #在通道维度拼接输出
         return torch.cat([p1, p2, p3, p4], dim=1)
