@@ -5,25 +5,17 @@ from torch.nn import functional as F
 from d2l import torch as d2l
 from torch.utils.data import TensorDataset, DataLoader
 
+
+###pip  install d2l==0.17.6 --no-deps
+
+
+
 batch_size, num_steps = 32, 35
-data = d2l.TimeMachine(batch_size=batch_size, num_steps=num_steps)
+train_iter,vocab = d2l.load_data_time_machine(batch_size=batch_size, num_steps=num_steps)
 # train_iter = data.train_dataloader()
 # for X, Y in train_iter:
 #     print(X.shape, Y.shape)
 
-dataset = TensorDataset(
-    data.X[:data.num_train],
-    data.Y[:data.num_train]
-)
-
-train_iter = DataLoader(
-    dataset,
-    batch_size=batch_size,
-    shuffle=True,
-    drop_last=True
-)
-
-vocab = data.vocab
 print(F.one_hot(torch.tensor([0,2]), num_classes=len(vocab)))
 
 X = torch.arange(10).reshape((2,5))
@@ -147,7 +139,7 @@ def train_epoch_ch8(net, train_iter,loss, updater, device, use_random_iter):
 
 def train_ch8(net, train_iter, vocab, lr, num_epochs, device,use_random_iter=False):
     loss = nn.CrossEntropyLoss()
-    animator = d2l.Animator(xlabel='epoch',ylabel='perplexity',legend='train',xlim=[10,num_epochs])
+    animator = d2l.Animator(xlabel='epoch',ylabel='perplexity',legend=['train'],xlim=[10,num_epochs])
 
     if isinstance(net, nn.Module) :
         updater = torch.optim.SGD(net.parameters(), lr=lr)
@@ -158,7 +150,7 @@ def train_ch8(net, train_iter, vocab, lr, num_epochs, device,use_random_iter=Fal
     #训练和预测
     for epoch in range(num_epochs):
         ppl, speed = train_epoch_ch8(net, train_iter, loss, updater, device, use_random_iter)
-        if (epoch+1) % 5 == 0:
+        if (epoch+1) % 20 == 0:
             print(predict('time traveller'))
             animator.add(epoch+1, [ppl])
     print(f'困惑度 {ppl:1f}, {speed:1f} 词元/秒 {str(device)}')
@@ -167,5 +159,10 @@ def train_ch8(net, train_iter, vocab, lr, num_epochs, device,use_random_iter=Fal
 
 
 num_epochs, lr = 500, 1
-train_ch8(net, train_iter, vocab, lr, num_epochs, d2l.try_gpu())
+# train_ch8(net, train_iter, vocab, lr, num_epochs, d2l.try_gpu())
+# d2l.plt.show()
+
+net = RNNModelScratch(len(vocab), num_hiddens, d2l.try_gpu(), get_params, init_rnn_state, rnn)
+train_ch8(net, train_iter, vocab, lr, num_epochs, d2l.try_gpu(),
+          use_random_iter=True)
 d2l.plt.show()
