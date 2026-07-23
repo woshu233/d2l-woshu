@@ -16,6 +16,6 @@ def show_heatmaps(matrics, xlabel, ylabel, titles=None, figsize=(2.5,2.5),cmap='
                 ax.set_title(titles[j])
     fig.colorbar(pcm, ax=axes, shrink=0.6)
 
-attention_weights = torch.eye(100).reshape((1,1,100,100))
+attention_weights = torch.eye(20).reshape((1,1,20,20))
 show_heatmaps(attention_weights, xlabel='Keys', ylabel='Queries')
 d2l.plt.show()
