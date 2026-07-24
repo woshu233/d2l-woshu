@@ -12,7 +12,7 @@ class PositionWiseFFN(nn.Module):
         self.dense2 = nn.Linear(hiddens, out_dim)
 
     def forward(self, x):
-        x = self.dense2(self.relu(self.dense1(x)))
+        return self.dense2(self.relu(self.dense1(x)))
 
 class AddNorm(nn.Module):
     def __init__(self, norm_shape, dropout):
@@ -88,7 +88,7 @@ class DecoderBlock(nn.Module):
         enc_outputs, enc_valid_lens = state[0], state[1]
         # 训练阶段state[2]是空的，预测阶段输出序列是通过词元一个接一个解码的，
         # 因此state[2][self.i]包含直到当前时间步第i块解码的输出表示
-        if state[2][self.i] == None:
+        if state[2][self.i] is None:
             key_values = X
         else:
             key_values = torch.cat((state[2][self.i], X), dim=1)
@@ -99,5 +99,65 @@ class DecoderBlock(nn.Module):
         else:
             dec_valid_lens = None
 
-        #自注意力
-        X2 = self.attention1(X, X, X, dec_valid_lens, enc_valid_lens)
+        #自注意力，注意训练/预测有不同key_values 注意forward顺序是QKV，而创建层时候是KQV
+        X2 = self.attention1(X, key_values, key_values, dec_valid_lens)
+        Y = self.addnorm1(X, X2)
+        # 编码器-解码器注意力
+        Y2 = self.attention2(Y, enc_outputs, enc_outputs, enc_valid_lens)
+        Z = self.addnorm2(Y, Y2)
+        return self.addnorm3(Z, self.ffn(Z)), state
+
+
+class TransformerDecoder(nn.Module):
+    def __init__(self, vocab_size, key_size, query_size, value_size,
+                 num_hiddens, norm_shape, ffn_num_input, ffn_num_hiddens,
+                 num_heads, num_layers, dropout,):
+        super(TransformerDecoder, self).__init__()
+        self.num_hiddens = num_hiddens
+        self.num_layers = num_layers
+        self.embedding = nn.Embedding(vocab_size, num_hiddens)
+        self.pos_encoding = d2l.PositionalEncoding(num_hiddens, dropout)
+        self.blks = nn.Sequential()
+        for i in range(num_layers):
+            self.blks.add_module('block'+str(i),
+                                 DecoderBlock(key_size, query_size, value_size,
+                                              num_hiddens, norm_shape,
+                                              ffn_num_input,ffn_num_hiddens,
+                                              num_heads, dropout,i))
+        self.dense = nn.Linear(num_hiddens, vocab_size)
+
+    def init_state(self, enc_outputs, enc_valid_lens):
+        return [enc_outputs, enc_valid_lens,[None] * self.num_layers]
+
+    def forward(self, X, state):
+        X = self.pos_encoding(self.embedding(X) * math.sqrt(self.num_hiddens))
+        self._attention_weights = [ [None] * len(self.blks) for _ in range(2) ]
+        for i, blk in enumerate(self.blks):
+            X, state = blk(X, state)
+            #解码器自注意力权重
+            self._attention_weights[0][i] = blk.attention1.attention.attention_weights
+            #编码器-解码器子注意力权重
+            self._attention_weights[1][i] = blk.attention2.attention.attention_weights
+        return self.dense(X), state
+
+    @property
+    def attention_weights(self):
+        return self._attention_weights
+
+#训练
+num_hiddens, num_layers, dropout, batch_size, num_steps = 32, 2, 0.1, 64, 10
+lr, num_epochs, device = 0.005, 200, d2l.try_gpu()
+ffn_num_input, ffn_num_hiddens, num_heads = 32, 64, 4
+key_size, query_size, value_size = 32, 32, 32
+norm_shape = [32]
+
+train_iter, src_vocab, tgt_vocab = d2l.load_data_nmt(batch_size, num_steps)
+encoder = TransformerEncoder(len(src_vocab), key_size, query_size, value_size,
+                             num_hiddens, norm_shape, ffn_num_input,ffn_num_hiddens,num_heads,
+                             num_layers, dropout)
+decoder = TransformerDecoder(len(tgt_vocab), key_size, query_size, value_size,###
+                             num_hiddens, norm_shape, ffn_num_input, ffn_num_hiddens,num_heads,
+                             num_layers, dropout)
+net = d2l.EncoderDecoder(encoder, decoder)
+d2l.train_seq2seq(net,train_iter, lr,num_epochs, tgt_vocab,device,)
+d2l.plt.show()
